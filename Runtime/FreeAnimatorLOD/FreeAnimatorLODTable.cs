@@ -103,10 +103,10 @@ namespace NextnityStudio.FreeAnimatorLOD
 
             if (rawIndex > currentIndex)
             {
-                return distanceSquared > _farBoundarySquared[currentIndex + 1] ? rawIndex : currentIndex;
+                return distanceSquared >= _farBoundarySquared[currentIndex + 1] ? rawIndex : currentIndex;
             }
 
-            return distanceSquared < _nearBoundarySquared[currentIndex] ? rawIndex : currentIndex;
+            return distanceSquared <= _nearBoundarySquared[currentIndex] ? rawIndex : currentIndex;
         }
 
         public static void SortTiersInPlace(FreeAnimatorLODTier[] tiers)
