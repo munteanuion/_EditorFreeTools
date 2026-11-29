@@ -41,5 +41,6 @@ Runtime system that reduces animator and skinned mesh cost with distance. Add `F
 - With an interval above 1, root motion and animation events are applied once per interval instead of every frame. Keep gameplay-critical characters on the near band.
 - `Culling Mode` is opt-in. The culling modes stop offscreen root motion, which is standard Unity behaviour.
 - The object inspector warns when tracked renderers use `Update When Offscreen`; disabling it avoids forced offscreen skinning.
-- Missing, destroyed, or hierarchy-inactive `SkinnedMeshRenderer` entries are skipped safely and removed from the list automatically on Awake and when control starts.
+- Missing or destroyed `SkinnedMeshRenderer` entries are skipped safely and removed from the list automatically on Awake and when control starts. Hierarchy-inactive skins stay tracked, so enabling them at runtime keeps the correct skin quality and LOD behaviour.
+- While a hide band is active, every tracked renderer stays off, including skins your code enables at runtime; they are restored when the band ends.
 - Requires Unity 2021.3 or newer. No extra dependencies.

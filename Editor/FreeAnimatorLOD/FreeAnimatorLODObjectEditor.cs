@@ -52,7 +52,7 @@ namespace NextnityStudio.FreeAnimatorLOD.EditorTools
             }
 
             DrawReferencesWarning(lodObject);
-            DrawInvalidRendererWarning(lodObject);
+            DrawMissingRendererWarning(lodObject);
             DrawUpdateWhenOffscreenWarning(lodObject);
             DrawRuntimeReadout(lodObject);
         }
@@ -65,16 +65,16 @@ namespace NextnityStudio.FreeAnimatorLOD.EditorTools
             }
         }
 
-        private static void DrawInvalidRendererWarning(FreeAnimatorLODObject lodObject)
+        private static void DrawMissingRendererWarning(FreeAnimatorLODObject lodObject)
         {
-            int invalidCount = lodObject.InvalidRendererCount;
-            if (invalidCount == 0)
+            int missingCount = lodObject.MissingRendererCount;
+            if (missingCount == 0)
             {
                 return;
             }
 
             EditorGUILayout.HelpBox(
-                $"{invalidCount} tracked renderer reference(s) are missing or inactive in the hierarchy. They are skipped safely and removed automatically on Awake / when control starts; Auto-find References cleans them now.",
+                $"{missingCount} missing renderer reference(s) in the list. They are skipped safely and removed automatically on Awake / when control starts; Auto-find References cleans them now. Inactive skins are valid and stay tracked.",
                 MessageType.Info);
         }
 

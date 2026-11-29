@@ -63,9 +63,9 @@ namespace NextnityStudio.FreeAnimatorLOD
         public float LastDistance => _lastDistanceSquared > 0f ? Mathf.Sqrt(_lastDistanceSquared) : 0f;
 
         /// <summary>
-        /// Number of tracked renderer entries that are missing or inactive in the character hierarchy.
+        /// Number of tracked renderer entries that are missing or destroyed. Inactive skins are valid and stay tracked.
         /// </summary>
-        public int InvalidRendererCount
+        public int MissingRendererCount
         {
             get
             {
@@ -77,8 +77,7 @@ namespace NextnityStudio.FreeAnimatorLOD
                 int count = 0;
                 for (int i = 0; i < _renderers.Length; i++)
                 {
-                    SkinnedMeshRenderer renderer = _renderers[i];
-                    if (renderer == null || !IsRendererActiveInHierarchy(renderer))
+                    if (_renderers[i] == null)
                     {
                         count++;
                     }
@@ -128,12 +127,11 @@ namespace NextnityStudio.FreeAnimatorLOD
                 _trackedTransform = transform;
             }
 
-            RemoveInvalidRenderers();
+            RemoveMissingRenderers();
 
             if (_renderers == null || _renderers.Length == 0)
             {
                 _renderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                RemoveInvalidRenderers();
             }
 
             CacheRuntimeBuffers();
@@ -171,7 +169,7 @@ namespace NextnityStudio.FreeAnimatorLOD
                 ApplyCullingMode();
             }
 
-            RemoveInvalidRenderers();
+            RemoveMissingRenderers();
             CacheRuntimeBuffers();
             CacheRendererOriginals();
         }
@@ -262,6 +260,12 @@ namespace NextnityStudio.FreeAnimatorLOD
 
         private void RecheckDistance(Vector3 cameraPosition)
         {
+            if (_renderersHidden)
+            {
+                // Game code may enable a skin at runtime; keep it hidden while the hide band is active.
+                EnsureRenderersHidden();
+            }
+
             Transform tracked = _trackedTransform != null ? _trackedTransform : transform;
             if (tracked == null || _table == null || _table.IsEmpty)
             {
@@ -355,23 +359,14 @@ namespace NextnityStudio.FreeAnimatorLOD
             }
 
             _renderersHidden = hide;
-            int count = Mathf.Min(_renderers.Length, _hiddenBySystem.Length);
 
             if (hide)
             {
-                for (int i = 0; i < count; i++)
-                {
-                    SkinnedMeshRenderer renderer = _renderers[i];
-                    if (renderer != null && renderer.enabled)
-                    {
-                        _hiddenBySystem[i] = true;
-                        renderer.enabled = false;
-                    }
-                }
-
+                EnsureRenderersHidden();
                 return;
             }
 
+            int count = Mathf.Min(_renderers.Length, _hiddenBySystem.Length);
             for (int i = 0; i < count; i++)
             {
                 if (!_hiddenBySystem[i])
@@ -384,6 +379,25 @@ namespace NextnityStudio.FreeAnimatorLOD
                 if (renderer != null)
                 {
                     renderer.enabled = true;
+                }
+            }
+        }
+
+        private void EnsureRenderersHidden()
+        {
+            if (!_renderersHidden || _renderers == null || _hiddenBySystem == null)
+            {
+                return;
+            }
+
+            int count = Mathf.Min(_renderers.Length, _hiddenBySystem.Length);
+            for (int i = 0; i < count; i++)
+            {
+                SkinnedMeshRenderer renderer = _renderers[i];
+                if (renderer != null && renderer.enabled)
+                {
+                    _hiddenBySystem[i] = true;
+                    renderer.enabled = false;
                 }
             }
         }
@@ -460,35 +474,34 @@ namespace NextnityStudio.FreeAnimatorLOD
             }
         }
 
-        private void RemoveInvalidRenderers()
+        private void RemoveMissingRenderers()
         {
             if (_renderers == null || _renderers.Length == 0)
             {
                 return;
             }
 
-            int invalidCount = 0;
+            int missingCount = 0;
             for (int i = 0; i < _renderers.Length; i++)
             {
-                SkinnedMeshRenderer renderer = _renderers[i];
-                if (renderer == null || !IsRendererActiveInHierarchy(renderer))
+                if (_renderers[i] == null)
                 {
-                    invalidCount++;
+                    missingCount++;
                 }
             }
 
-            if (invalidCount == 0)
+            if (missingCount == 0)
             {
                 return;
             }
 
-            SkinnedMeshRenderer[] compacted = new SkinnedMeshRenderer[_renderers.Length - invalidCount];
+            SkinnedMeshRenderer[] compacted = new SkinnedMeshRenderer[_renderers.Length - missingCount];
             int writeIndex = 0;
 
             for (int i = 0; i < _renderers.Length; i++)
             {
                 SkinnedMeshRenderer renderer = _renderers[i];
-                if (renderer != null && IsRendererActiveInHierarchy(renderer))
+                if (renderer != null)
                 {
                     compacted[writeIndex] = renderer;
                     writeIndex++;
@@ -496,25 +509,6 @@ namespace NextnityStudio.FreeAnimatorLOD
             }
 
             _renderers = compacted;
-        }
-
-        private bool IsRendererActiveInHierarchy(SkinnedMeshRenderer renderer)
-        {
-            Transform root = transform;
-            Transform current = renderer.transform;
-
-            while (current != null && current != root)
-            {
-                if (!current.gameObject.activeSelf)
-                {
-                    return false;
-                }
-
-                current = current.parent;
-            }
-
-            // The character root's own active state is irrelevant: the component can be configured while the character is off.
-            return current == root || renderer.gameObject.activeInHierarchy;
         }
 
         private void CacheRuntimeBuffers()

@@ -92,6 +92,24 @@ namespace NextnityStudio.FreeAnimatorLOD.Tests
         }
 
         [Test]
+        public void HideBand_RehidesRendererEnabledAtRuntime()
+        {
+            FreeAnimatorLODObject lodObject = CreateLodObject(out _, out SkinnedMeshRenderer renderer);
+            lodObject.transform.position = new Vector3(0f, 0f, 25f);
+            lodObject.BeginControl(CreateTable(), 1, FreeAnimatorLODCullingMode.KeepCurrent, 0);
+
+            lodObject.Tick(Vector3.zero);
+            Assert.IsFalse(renderer.enabled);
+
+            renderer.enabled = true;
+            lodObject.Tick(Vector3.zero);
+            Assert.IsFalse(renderer.enabled);
+
+            lodObject.EndControl();
+            Assert.IsTrue(renderer.enabled);
+        }
+
+        [Test]
         public void ExternalSpeedChange_IsAdoptedAsEffectiveSpeed()
         {
             FreeAnimatorLODObject lodObject = CreateLodObject(out Animator animator, out _);
@@ -164,7 +182,7 @@ namespace NextnityStudio.FreeAnimatorLOD.Tests
         }
 
         [Test]
-        public void InactiveRendererEntries_AreRemovedWithoutErrors()
+        public void InactiveRenderers_StayTrackedAndReceiveSkinQuality()
         {
             GameObject root = new GameObject("Actor");
             _objects.Add(root);
@@ -173,49 +191,35 @@ namespace NextnityStudio.FreeAnimatorLOD.Tests
             GameObject activeBody = new GameObject("ActiveBody");
             activeBody.transform.SetParent(root.transform, false);
             SkinnedMeshRenderer activeRenderer = activeBody.AddComponent<SkinnedMeshRenderer>();
+            activeRenderer.quality = SkinQuality.Bone4;
 
             GameObject inactiveBody = new GameObject("InactiveBody");
             inactiveBody.transform.SetParent(root.transform, false);
             SkinnedMeshRenderer inactiveRenderer = inactiveBody.AddComponent<SkinnedMeshRenderer>();
-            inactiveBody.SetActive(false);
-
-            FreeAnimatorLODObject lodObject = root.AddComponent<FreeAnimatorLODObject>();
-
-            SerializedObject serializedObject = new SerializedObject(lodObject);
-            SerializedProperty renderers = serializedObject.FindProperty("_renderers");
-            renderers.arraySize = 2;
-            renderers.GetArrayElementAtIndex(0).objectReferenceValue = activeRenderer;
-            renderers.GetArrayElementAtIndex(1).objectReferenceValue = inactiveRenderer;
-            serializedObject.ApplyModifiedPropertiesWithoutUndo();
-
-            lodObject.AutoResolveReferences();
-
-            Assert.AreEqual(1, lodObject.TrackedRenderers.Length);
-            Assert.AreSame(activeRenderer, lodObject.TrackedRenderers[0]);
-            Assert.AreEqual(0, lodObject.InvalidRendererCount);
-        }
-
-        [Test]
-        public void AutoResolveReferences_SkipsInactiveRenderers()
-        {
-            GameObject root = new GameObject("Actor");
-            _objects.Add(root);
-            root.AddComponent<Animator>();
-
-            GameObject activeBody = new GameObject("ActiveBody");
-            activeBody.transform.SetParent(root.transform, false);
-            SkinnedMeshRenderer activeRenderer = activeBody.AddComponent<SkinnedMeshRenderer>();
-
-            GameObject inactiveBody = new GameObject("InactiveBody");
-            inactiveBody.transform.SetParent(root.transform, false);
-            inactiveBody.AddComponent<SkinnedMeshRenderer>();
+            inactiveRenderer.quality = SkinQuality.Bone4;
             inactiveBody.SetActive(false);
 
             FreeAnimatorLODObject lodObject = root.AddComponent<FreeAnimatorLODObject>();
             lodObject.AutoResolveReferences();
 
-            Assert.AreEqual(1, lodObject.TrackedRenderers.Length);
-            Assert.AreSame(activeRenderer, lodObject.TrackedRenderers[0]);
+            Assert.AreEqual(2, lodObject.TrackedRenderers.Length);
+            CollectionAssert.Contains(lodObject.TrackedRenderers, activeRenderer);
+            CollectionAssert.Contains(lodObject.TrackedRenderers, inactiveRenderer);
+            Assert.AreEqual(0, lodObject.MissingRendererCount);
+
+            FreeAnimatorLODTable table = new FreeAnimatorLODTable(
+                new[] { new FreeAnimatorLODTier(0f, 1, SkinQuality.Bone1, false) },
+                0f);
+            lodObject.BeginControl(table, 1, FreeAnimatorLODCullingMode.KeepCurrent, 0);
+            lodObject.Tick(Vector3.zero);
+
+            Assert.AreEqual(SkinQuality.Bone1, activeRenderer.quality);
+            Assert.AreEqual(SkinQuality.Bone1, inactiveRenderer.quality);
+
+            lodObject.EndControl();
+
+            Assert.AreEqual(SkinQuality.Bone4, activeRenderer.quality);
+            Assert.AreEqual(SkinQuality.Bone4, inactiveRenderer.quality);
         }
 
         [Test]
