@@ -164,6 +164,61 @@ namespace NextnityStudio.FreeAnimatorLOD.Tests
         }
 
         [Test]
+        public void InactiveRendererEntries_AreRemovedWithoutErrors()
+        {
+            GameObject root = new GameObject("Actor");
+            _objects.Add(root);
+            root.AddComponent<Animator>();
+
+            GameObject activeBody = new GameObject("ActiveBody");
+            activeBody.transform.SetParent(root.transform, false);
+            SkinnedMeshRenderer activeRenderer = activeBody.AddComponent<SkinnedMeshRenderer>();
+
+            GameObject inactiveBody = new GameObject("InactiveBody");
+            inactiveBody.transform.SetParent(root.transform, false);
+            SkinnedMeshRenderer inactiveRenderer = inactiveBody.AddComponent<SkinnedMeshRenderer>();
+            inactiveBody.SetActive(false);
+
+            FreeAnimatorLODObject lodObject = root.AddComponent<FreeAnimatorLODObject>();
+
+            SerializedObject serializedObject = new SerializedObject(lodObject);
+            SerializedProperty renderers = serializedObject.FindProperty("_renderers");
+            renderers.arraySize = 2;
+            renderers.GetArrayElementAtIndex(0).objectReferenceValue = activeRenderer;
+            renderers.GetArrayElementAtIndex(1).objectReferenceValue = inactiveRenderer;
+            serializedObject.ApplyModifiedPropertiesWithoutUndo();
+
+            lodObject.AutoResolveReferences();
+
+            Assert.AreEqual(1, lodObject.TrackedRenderers.Length);
+            Assert.AreSame(activeRenderer, lodObject.TrackedRenderers[0]);
+            Assert.AreEqual(0, lodObject.InvalidRendererCount);
+        }
+
+        [Test]
+        public void AutoResolveReferences_SkipsInactiveRenderers()
+        {
+            GameObject root = new GameObject("Actor");
+            _objects.Add(root);
+            root.AddComponent<Animator>();
+
+            GameObject activeBody = new GameObject("ActiveBody");
+            activeBody.transform.SetParent(root.transform, false);
+            SkinnedMeshRenderer activeRenderer = activeBody.AddComponent<SkinnedMeshRenderer>();
+
+            GameObject inactiveBody = new GameObject("InactiveBody");
+            inactiveBody.transform.SetParent(root.transform, false);
+            inactiveBody.AddComponent<SkinnedMeshRenderer>();
+            inactiveBody.SetActive(false);
+
+            FreeAnimatorLODObject lodObject = root.AddComponent<FreeAnimatorLODObject>();
+            lodObject.AutoResolveReferences();
+
+            Assert.AreEqual(1, lodObject.TrackedRenderers.Length);
+            Assert.AreSame(activeRenderer, lodObject.TrackedRenderers[0]);
+        }
+
+        [Test]
         public void AutoResolveReferences_FindsChildAnimatorAndRenderers()
         {
             GameObject root = new GameObject("Root");

@@ -52,7 +52,7 @@ namespace NextnityStudio.FreeAnimatorLOD.EditorTools
             }
 
             DrawReferencesWarning(lodObject);
-            DrawMissingRendererWarning(lodObject);
+            DrawInvalidRendererWarning(lodObject);
             DrawUpdateWhenOffscreenWarning(lodObject);
             DrawRuntimeReadout(lodObject);
         }
@@ -65,30 +65,16 @@ namespace NextnityStudio.FreeAnimatorLOD.EditorTools
             }
         }
 
-        private static void DrawMissingRendererWarning(FreeAnimatorLODObject lodObject)
+        private static void DrawInvalidRendererWarning(FreeAnimatorLODObject lodObject)
         {
-            SkinnedMeshRenderer[] renderers = lodObject.TrackedRenderers;
-            if (renderers == null || renderers.Length == 0)
-            {
-                return;
-            }
-
-            int missingCount = 0;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (renderers[i] == null)
-                {
-                    missingCount++;
-                }
-            }
-
-            if (missingCount == 0)
+            int invalidCount = lodObject.InvalidRendererCount;
+            if (invalidCount == 0)
             {
                 return;
             }
 
             EditorGUILayout.HelpBox(
-                $"{missingCount} missing renderer reference(s) in the list. They are skipped safely and removed automatically on Awake / when control starts; Auto-find References cleans them now.",
+                $"{invalidCount} tracked renderer reference(s) are missing or inactive in the hierarchy. They are skipped safely and removed automatically on Awake / when control starts; Auto-find References cleans them now.",
                 MessageType.Info);
         }
 
