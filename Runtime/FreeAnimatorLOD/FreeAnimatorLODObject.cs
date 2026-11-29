@@ -477,6 +477,9 @@ namespace NextnityStudio.FreeAnimatorLOD
             {
                 RestoreRendererQualities();
             }
+
+            _currentTierIndex = -1;
+            _recheckCountdown = 1;
         }
 
         private void OnDrawGizmosSelected()
