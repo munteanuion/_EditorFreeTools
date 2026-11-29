@@ -88,6 +88,8 @@ namespace NextnityStudio.FreeAnimatorLOD
         /// </summary>
         public void AutoResolveReferences()
         {
+            RemoveMissingRenderers();
+
             if (_animator == null)
             {
                 _animator = GetComponent<Animator>();
@@ -142,6 +144,7 @@ namespace NextnityStudio.FreeAnimatorLOD
                 ApplyCullingMode();
             }
 
+            RemoveMissingRenderers();
             CacheRuntimeBuffers();
             CacheRendererOriginals();
         }
@@ -428,6 +431,43 @@ namespace NextnityStudio.FreeAnimatorLOD
                     _animator.cullingMode = _originalCullingMode;
                     break;
             }
+        }
+
+        private void RemoveMissingRenderers()
+        {
+            if (_renderers == null || _renderers.Length == 0)
+            {
+                return;
+            }
+
+            int missingCount = 0;
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                if (_renderers[i] == null)
+                {
+                    missingCount++;
+                }
+            }
+
+            if (missingCount == 0)
+            {
+                return;
+            }
+
+            SkinnedMeshRenderer[] compacted = new SkinnedMeshRenderer[_renderers.Length - missingCount];
+            int writeIndex = 0;
+
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                SkinnedMeshRenderer renderer = _renderers[i];
+                if (renderer != null)
+                {
+                    compacted[writeIndex] = renderer;
+                    writeIndex++;
+                }
+            }
+
+            _renderers = compacted;
         }
 
         private void CacheRuntimeBuffers()

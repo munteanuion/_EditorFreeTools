@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace NextnityStudio.FreeAnimatorLOD.Tests
@@ -137,6 +138,29 @@ namespace NextnityStudio.FreeAnimatorLOD.Tests
             lodObject.EndControl();
 
             Assert.IsFalse(lodObject.IsControlled);
+        }
+
+        [Test]
+        public void MissingRendererEntries_AreRemovedWithoutErrors()
+        {
+            FreeAnimatorLODObject lodObject = CreateLodObject(out _, out SkinnedMeshRenderer renderer);
+
+            SerializedObject serializedObject = new SerializedObject(lodObject);
+            SerializedProperty renderers = serializedObject.FindProperty("_renderers");
+            renderers.arraySize = 3;
+            renderers.GetArrayElementAtIndex(0).objectReferenceValue = renderer;
+            renderers.GetArrayElementAtIndex(1).objectReferenceValue = null;
+            renderers.GetArrayElementAtIndex(2).objectReferenceValue = null;
+            serializedObject.ApplyModifiedPropertiesWithoutUndo();
+
+            lodObject.AutoResolveReferences();
+
+            Assert.AreEqual(1, lodObject.TrackedRenderers.Length);
+            Assert.AreSame(renderer, lodObject.TrackedRenderers[0]);
+
+            lodObject.BeginControl(CreateTable(), 1, FreeAnimatorLODCullingMode.KeepCurrent, 0);
+            Assert.DoesNotThrow(() => lodObject.Tick(Vector3.zero));
+            lodObject.EndControl();
         }
 
         [Test]

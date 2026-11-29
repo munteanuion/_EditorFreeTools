@@ -52,6 +52,7 @@ namespace NextnityStudio.FreeAnimatorLOD.EditorTools
             }
 
             DrawReferencesWarning(lodObject);
+            DrawMissingRendererWarning(lodObject);
             DrawUpdateWhenOffscreenWarning(lodObject);
             DrawRuntimeReadout(lodObject);
         }
@@ -62,6 +63,33 @@ namespace NextnityStudio.FreeAnimatorLOD.EditorTools
             {
                 EditorGUILayout.HelpBox("No Animator found. Assign one, or use Auto-find References on a character root.", MessageType.Warning);
             }
+        }
+
+        private static void DrawMissingRendererWarning(FreeAnimatorLODObject lodObject)
+        {
+            SkinnedMeshRenderer[] renderers = lodObject.TrackedRenderers;
+            if (renderers == null || renderers.Length == 0)
+            {
+                return;
+            }
+
+            int missingCount = 0;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null)
+                {
+                    missingCount++;
+                }
+            }
+
+            if (missingCount == 0)
+            {
+                return;
+            }
+
+            EditorGUILayout.HelpBox(
+                $"{missingCount} missing renderer reference(s) in the list. They are skipped safely and removed automatically on Awake / when control starts; Auto-find References cleans them now.",
+                MessageType.Info);
         }
 
         private static void DrawUpdateWhenOffscreenWarning(FreeAnimatorLODObject lodObject)
