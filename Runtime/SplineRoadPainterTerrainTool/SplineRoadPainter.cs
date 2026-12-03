@@ -198,7 +198,7 @@ namespace NextnityStudio.SplineRoad
 
         /// <summary>
         /// Restores every tile painted by the current snapshot list.
-        /// Returns false when the user cancelled, in which case the snapshots are kept so Revert can be run again.
+        /// Returns false when the user cancelled, in which case the remaining snapshots are kept so Revert can be run again.
         /// </summary>
         public bool RevertRoad()
         {
@@ -232,6 +232,12 @@ namespace NextnityStudio.SplineRoad
                     }
                 }
 
+                // Trees are owned by the road, not by one tile snapshot, so they are still tracked after a Bake.
+                if (!progress.Cancelled)
+                {
+                    _data.RemoveOwnedTrees();
+                }
+
                 for (var i = 0; i < heightsRestored; i++)
                 {
                     var entry = entries[i];
@@ -248,12 +254,15 @@ namespace NextnityStudio.SplineRoad
 
             if (cancelled)
             {
-                LogWarning("Revert cancelled. Tiles already restored are back to their original state, the rest still hold the road. The snapshot was kept, so press Revert again to finish.");
+                // Tiles restored in this run leave the snapshot list so a second Revert does not add their trees again.
+                _data.RemoveFirstTerrainSnapshots(heightsRestored);
+                LogWarning("Revert cancelled. Tiles already restored are back to their original state, the rest still hold the road. Press Revert again to finish.");
                 return false;
             }
 
             RestoreLegacySnapshot();
             _data.ClearSnapshots();
+            _data.ClearOwnedTrees();
 
             return true;
         }
@@ -267,7 +276,7 @@ namespace NextnityStudio.SplineRoad
         {
             if (_data == null) return;
 
-            _data.ClearSnapshots();
+            _data.BakeSnapshots();
         }
 
         public void LoadSavedSpline()

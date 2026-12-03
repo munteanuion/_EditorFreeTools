@@ -89,7 +89,7 @@ namespace NextnityStudio.SplineRoad
             }
         }
 
-        private bool MatchesSide(RoadsideSide side, float sign)
+        public static bool MatchesSide(RoadsideSide side, float sign)
         {
             if (side == RoadsideSide.Both) return true;
 

@@ -23,9 +23,14 @@ namespace NextnityStudio.SplineRoad
 
         [SerializeField] private List<TerrainSnapshotEntry> _terrainSnapshots = new List<TerrainSnapshotEntry>();
 
+        [SerializeField, Tooltip("Trees this road placed on the terrain. Kept when Bake drops the terrain snapshot so a reapply never duplicates them.")]
+        private List<OwnedTreeBatch> _ownedTrees = new List<OwnedTreeBatch>();
+
         public RoadProfile Profile => _profile;
 
         public IReadOnlyList<TerrainSnapshotEntry> TerrainSnapshots => _terrainSnapshots;
+
+        public IReadOnlyList<OwnedTreeBatch> OwnedTrees => _ownedTrees;
 
         public TerrainSnapshot LegacySnapshot => _legacySnapshot;
 
@@ -81,6 +86,62 @@ namespace NextnityStudio.SplineRoad
             {
                 _legacySnapshot.Clear();
             }
+        }
+
+        /// <summary>Drops only the per-terrain snapshots, leaving the legacy single-terrain one in place.</summary>
+        public void RemoveFirstTerrainSnapshots(int count)
+        {
+            if (count <= 0) return;
+
+            _terrainSnapshots.RemoveRange(0, Mathf.Min(count, _terrainSnapshots.Count));
+        }
+
+        /// <summary>
+        /// Drops every terrain snapshot (heights, alphamaps, details, removed trees) but keeps the trees this
+        /// road placed, so the next Apply can remove them instead of scattering a duplicate set.
+        /// </summary>
+        public void BakeSnapshots()
+        {
+            for (var i = 0; i < _terrainSnapshots.Count; i++)
+            {
+                var entry = _terrainSnapshots[i];
+                var legacyTrees = entry?.Snapshot?.LegacyPlacedTrees;
+                if (entry?.TerrainData == null || legacyTrees == null || legacyTrees.Count == 0) continue;
+
+                _ownedTrees.Add(new OwnedTreeBatch(entry.TerrainData, new List<TreeRecord>(legacyTrees)));
+            }
+
+            ClearSnapshots();
+        }
+
+        public void AddOwnedTrees(TerrainData terrainData, List<TreeRecord> trees)
+        {
+            if (terrainData == null) throw new ArgumentNullException(nameof(terrainData));
+            if (trees == null) throw new ArgumentNullException(nameof(trees));
+            if (trees.Count == 0) return;
+
+            _ownedTrees.Add(new OwnedTreeBatch(terrainData, trees));
+        }
+
+        /// <summary>Removes every tree this road placed and clears the list. Returns the number of terrain tiles touched.</summary>
+        public int RemoveOwnedTrees()
+        {
+            var removed = 0;
+
+            for (var i = 0; i < _ownedTrees.Count; i++)
+            {
+                var batch = _ownedTrees[i];
+                if (batch != null && batch.RemoveFromTerrain()) removed++;
+            }
+
+            _ownedTrees.Clear();
+
+            return removed;
+        }
+
+        public void ClearOwnedTrees()
+        {
+            _ownedTrees.Clear();
         }
 
         public void SaveSpline(SplineContainer container)

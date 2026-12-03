@@ -78,6 +78,7 @@ namespace NextnityStudio.SplineRoad
             if (data == null) throw new ArgumentNullException(nameof(data));
 
             data.ClearSnapshots();
+            data.ClearOwnedTrees();
 
             var context = new BuildContext(polylines, profile);
             var prepared = new List<PreparedTile>();
@@ -95,7 +96,7 @@ namespace NextnityStudio.SplineRoad
 
             for (var i = 0; i < prepared.Count; i++)
             {
-                ApplySurfaceAndVegetation(prepared[i], polylines, profile, context);
+                ApplySurfaceAndVegetation(prepared[i], polylines, profile, context, data);
             }
 
             return prepared.Count;
@@ -138,13 +139,13 @@ namespace NextnityStudio.SplineRoad
             }
 
             var snapshot = new TerrainSnapshot();
-            snapshot.Capture(terrainData, heightField.Rect, alphaField?.Rect ?? default, detailField?.Rect ?? default);
+            snapshot.Capture(terrainData, profile, heightField, alphaField, detailField);
 
             prepared = new PreparedTile(tile, snapshot, heightField, alphaField, detailField, layerIndex);
             return true;
         }
 
-        private void ApplySurfaceAndVegetation(PreparedTile item, IReadOnlyList<Vector3[]> polylines, RoadProfile profile, BuildContext context)
+        private void ApplySurfaceAndVegetation(PreparedTile item, IReadOnlyList<Vector3[]> polylines, RoadProfile profile, BuildContext context, SplineRoadData data)
         {
             var tile = item.Tile;
             var terrainData = tile.Data;
@@ -175,7 +176,7 @@ namespace NextnityStudio.SplineRoad
 
             if (context.TreeGrid != null && terrainData.treePrototypes.Length > 0)
             {
-                snapshot.StorePlacedTrees(_treeScatterer.Scatter(tile, polylines, context.TreeIndex, profile, context.TreeGrid));
+                data.AddOwnedTrees(terrainData, _treeScatterer.Scatter(tile, polylines, context.TreeIndex, profile, context.TreeGrid));
             }
         }
 

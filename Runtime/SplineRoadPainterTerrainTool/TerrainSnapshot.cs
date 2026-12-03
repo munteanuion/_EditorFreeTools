@@ -37,48 +37,188 @@ namespace NextnityStudio.SplineRoad
         [SerializeField] private bool _hasData;
         [SerializeField] private int _heightResolution;
         [SerializeField] private RectInt _heightRect;
-        [SerializeField] private float[] _heights;
+        [SerializeField, Tooltip("Legacy dense heights saved before the sparse format. Only restored when no cell lists exist.")]
+        private float[] _heights;
+        [SerializeField] private int[] _heightCellIndices;
+        [SerializeField] private float[] _heightCellValues;
         [SerializeField] private int _alphaResolution;
         [SerializeField] private int _alphaLayers;
         [SerializeField] private RectInt _alphaRect;
-        [SerializeField] private float[] _alphas;
+        [SerializeField, Tooltip("Legacy dense alphamaps saved before the sparse format. Only restored when no cell lists exist.")]
+        private float[] _alphas;
+        [SerializeField] private int[] _alphaCellIndices;
+        [SerializeField] private float[] _alphaCellValues;
         [SerializeField] private int _detailResolution;
         [SerializeField] private int _detailLayers;
         [SerializeField] private RectInt _detailRect;
-        [SerializeField] private int[] _details;
+        [SerializeField, Tooltip("Legacy dense detail layers saved before the sparse format. Only restored when no cell lists exist.")]
+        private int[] _details;
+        [SerializeField] private int[] _detailCellIndices;
+        [SerializeField] private int[] _detailCellValues;
         [SerializeField] private bool _treesProcessed;
         [SerializeField] private RemovedTree[] _trees;
-        [SerializeField] private TreeRecord[] _placedTrees;
+        [SerializeField, Tooltip("Legacy placed-tree records. New applies track them in SplineRoadData instead.")]
+        private TreeRecord[] _placedTrees;
 
         public bool HasData => _hasData;
 
+        /// <summary>Height cells stored by the sparse snapshot. Zero for a legacy dense snapshot.</summary>
+        public int HeightCellCount => _heightCellIndices != null ? _heightCellIndices.Length : 0;
+
+        /// <summary>Alphamap cells stored by the sparse snapshot. Zero for a legacy dense snapshot.</summary>
+        public int AlphaCellCount => _alphaCellIndices != null ? _alphaCellIndices.Length : 0;
+
+        /// <summary>Detail cells stored by the sparse snapshot. Zero for a legacy dense snapshot.</summary>
+        public int DetailCellCount => _detailCellIndices != null ? _detailCellIndices.Length : 0;
+
+        public IReadOnlyList<TreeRecord> LegacyPlacedTrees => _placedTrees;
+
         #region Capture
 
-        public void Capture(TerrainData terrainData, RectInt heightRect, RectInt alphaRect, RectInt detailRect)
+#if UNITY_EDITOR
+        /// <summary>
+        /// Saves only the cells this road actually touches: heights where the height blend has weight,
+        /// alphamaps where the texture blend has weight and details inside the clear zone or a roadside
+        /// detail band. Reverting then writes back just those cells, so edits elsewhere on the tile survive.
+        /// </summary>
+        public void Capture(TerrainData terrainData, RoadProfile profile, RoadField heightField, RoadField alphaField, RoadField detailField)
         {
             if (terrainData == null) throw new ArgumentNullException(nameof(terrainData));
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
 
             Clear();
 
             _heightResolution = terrainData.heightmapResolution;
-            _heightRect = heightRect;
-            _heights = Flatten(terrainData.GetHeights(heightRect.x, heightRect.y, heightRect.width, heightRect.height));
 
-            if (IsValid(alphaRect))
+            if (heightField != null)
             {
-                _alphaResolution = terrainData.alphamapResolution;
-                _alphaLayers = terrainData.alphamapLayers;
-                _alphaRect = alphaRect;
-                _alphas = Flatten(terrainData.GetAlphamaps(alphaRect.x, alphaRect.y, alphaRect.width, alphaRect.height));
+                CaptureHeights(terrainData, profile, heightField);
             }
 
-            if (IsValid(detailRect))
+            if (alphaField != null && IsValid(alphaField.Rect))
             {
-                CaptureDetails(terrainData, detailRect);
+                CaptureAlphas(terrainData, profile, alphaField);
+            }
+
+            if (detailField != null && IsValid(detailField.Rect))
+            {
+                CaptureDetails(terrainData, profile, detailField);
             }
 
             _hasData = true;
         }
+
+        private void CaptureHeights(TerrainData terrainData, RoadProfile profile, RoadField field)
+        {
+            var rect = field.Rect;
+            _heightRect = rect;
+
+            var heights = terrainData.GetHeights(rect.x, rect.y, rect.width, rect.height);
+            var indices = new List<int>();
+            var values = new List<float>();
+
+            for (var y = 0; y < rect.height; y++)
+            {
+                for (var x = 0; x < rect.width; x++)
+                {
+                    var index = y * rect.width + x;
+                    if (profile.HeightWeight(field.DistanceAt(index)) <= 0f) continue;
+
+                    indices.Add(index);
+                    values.Add(heights[y, x]);
+                }
+            }
+
+            _heightCellIndices = indices.ToArray();
+            _heightCellValues = values.ToArray();
+        }
+
+        private void CaptureAlphas(TerrainData terrainData, RoadProfile profile, RoadField field)
+        {
+            var rect = field.Rect;
+            _alphaResolution = terrainData.alphamapResolution;
+            _alphaLayers = terrainData.alphamapLayers;
+            _alphaRect = rect;
+
+            var alphas = terrainData.GetAlphamaps(rect.x, rect.y, rect.width, rect.height);
+            var indices = new List<int>();
+            var values = new List<float>();
+
+            for (var y = 0; y < rect.height; y++)
+            {
+                for (var x = 0; x < rect.width; x++)
+                {
+                    var index = y * rect.width + x;
+                    if (profile.TextureWeight(field.DistanceAt(index)) <= 0f) continue;
+
+                    indices.Add(index);
+
+                    for (var layer = 0; layer < _alphaLayers; layer++)
+                    {
+                        values.Add(alphas[y, x, layer]);
+                    }
+                }
+            }
+
+            _alphaCellIndices = indices.ToArray();
+            _alphaCellValues = values.ToArray();
+        }
+
+        private void CaptureDetails(TerrainData terrainData, RoadProfile profile, RoadField field)
+        {
+            var rect = field.Rect;
+            _detailResolution = terrainData.detailResolution;
+            _detailLayers = terrainData.detailPrototypes.Length;
+            _detailRect = rect;
+
+            var indices = new List<int>();
+
+            for (var index = 0; index < rect.width * rect.height; index++)
+            {
+                if (IsDetailCellAffected(profile, field, index))
+                {
+                    indices.Add(index);
+                }
+            }
+
+            _detailCellIndices = indices.ToArray();
+            _detailCellValues = new int[_detailCellIndices.Length * _detailLayers];
+
+            for (var layer = 0; layer < _detailLayers; layer++)
+            {
+                var map = terrainData.GetDetailLayer(rect.x, rect.y, rect.width, rect.height, layer);
+
+                for (var i = 0; i < _detailCellIndices.Length; i++)
+                {
+                    var index = _detailCellIndices[i];
+                    _detailCellValues[i * _detailLayers + layer] = map[index / rect.width, index % rect.width];
+                }
+            }
+        }
+
+        private static bool IsDetailCellAffected(RoadProfile profile, RoadField field, int index)
+        {
+            var distance = field.DistanceAt(index);
+            if (profile.ClearDetails && distance <= profile.VegetationRadius) return true;
+
+            var rules = profile.Roadside;
+            if (rules == null) return false;
+
+            var offset = distance - profile.HalfWidth;
+
+            for (var i = 0; i < rules.Count; i++)
+            {
+                var rule = rules[i];
+                if (rule == null || !rule.Enabled || rule.Kind != RoadsideKind.Detail) continue;
+                if (offset < rule.OffsetMin || offset > rule.OffsetMax) continue;
+                if (!RoadsideDetailScatterer.MatchesSide(rule.Side, field.Side[index])) continue;
+
+                return true;
+            }
+
+            return false;
+        }
+#endif
 
         public void StoreTrees(List<RemovedTree> removed)
         {
@@ -88,38 +228,21 @@ namespace NextnityStudio.SplineRoad
             _trees = removed.ToArray();
         }
 
-        public void StorePlacedTrees(List<TreeRecord> placed)
-        {
-            if (placed == null) throw new ArgumentNullException(nameof(placed));
-
-            _placedTrees = placed.ToArray();
-        }
-
         public void Clear()
         {
             _hasData = false;
             _heights = null;
+            _heightCellIndices = null;
+            _heightCellValues = null;
             _alphas = null;
+            _alphaCellIndices = null;
+            _alphaCellValues = null;
             _details = null;
+            _detailCellIndices = null;
+            _detailCellValues = null;
             _trees = null;
             _placedTrees = null;
             _treesProcessed = false;
-        }
-
-        private void CaptureDetails(TerrainData terrainData, RectInt rect)
-        {
-            _detailResolution = terrainData.detailResolution;
-            _detailLayers = terrainData.detailPrototypes.Length;
-            _detailRect = rect;
-
-            var cellCount = rect.width * rect.height;
-            _details = new int[cellCount * _detailLayers];
-
-            for (var layer = 0; layer < _detailLayers; layer++)
-            {
-                var map = terrainData.GetDetailLayer(rect.x, rect.y, rect.width, rect.height, layer);
-                Buffer.BlockCopy(map, 0, _details, layer * cellCount * sizeof(int), cellCount * sizeof(int));
-            }
         }
 
         #endregion
@@ -137,11 +260,31 @@ namespace NextnityStudio.SplineRoad
         {
             if (terrainData == null) throw new ArgumentNullException(nameof(terrainData));
             if (!_hasData) return true;
+
+            if (_heightCellIndices == null && (_heights == null || _heights.Length == 0)) return true;
             if (terrainData.heightmapResolution != _heightResolution) return false;
 
-            var heights = new float[_heightRect.height, _heightRect.width];
-            Buffer.BlockCopy(_heights, 0, heights, 0, _heights.Length * sizeof(float));
-            terrainData.SetHeightsDelayLOD(_heightRect.x, _heightRect.y, heights);
+            if (_heightCellIndices != null)
+            {
+                if (_heightCellIndices.Length == 0 || _heightCellValues == null) return true;
+
+                var heights = terrainData.GetHeights(_heightRect.x, _heightRect.y, _heightRect.width, _heightRect.height);
+
+                for (var i = 0; i < _heightCellIndices.Length; i++)
+                {
+                    var index = _heightCellIndices[i];
+                    heights[index / _heightRect.width, index % _heightRect.width] = _heightCellValues[i];
+                }
+
+                terrainData.SetHeightsDelayLOD(_heightRect.x, _heightRect.y, heights);
+                terrainData.SyncHeightmap();
+
+                return true;
+            }
+
+            var dense = new float[_heightRect.height, _heightRect.width];
+            Buffer.BlockCopy(_heights, 0, dense, 0, _heights.Length * sizeof(float));
+            terrainData.SetHeightsDelayLOD(_heightRect.x, _heightRect.y, dense);
             terrainData.SyncHeightmap();
 
             return true;
@@ -162,24 +305,67 @@ namespace NextnityStudio.SplineRoad
 
         private bool RestoreAlphas(TerrainData terrainData)
         {
-            if (_alphas == null || _alphas.Length == 0) return true;
+            if (_alphaCellIndices == null && (_alphas == null || _alphas.Length == 0)) return true;
             if (terrainData.alphamapResolution != _alphaResolution) return false;
             if (terrainData.alphamapLayers != _alphaLayers) return false;
 
-            var alphas = new float[_alphaRect.height, _alphaRect.width, _alphaLayers];
-            Buffer.BlockCopy(_alphas, 0, alphas, 0, _alphas.Length * sizeof(float));
-            terrainData.SetAlphamaps(_alphaRect.x, _alphaRect.y, alphas);
+            if (_alphaCellIndices != null)
+            {
+                if (_alphaCellIndices.Length == 0 || _alphaCellValues == null) return true;
+
+                var alphas = terrainData.GetAlphamaps(_alphaRect.x, _alphaRect.y, _alphaRect.width, _alphaRect.height);
+
+                for (var i = 0; i < _alphaCellIndices.Length; i++)
+                {
+                    var index = _alphaCellIndices[i];
+                    var y = index / _alphaRect.width;
+                    var x = index % _alphaRect.width;
+
+                    for (var layer = 0; layer < _alphaLayers; layer++)
+                    {
+                        alphas[y, x, layer] = _alphaCellValues[i * _alphaLayers + layer];
+                    }
+                }
+
+                terrainData.SetAlphamaps(_alphaRect.x, _alphaRect.y, alphas);
+
+                return true;
+            }
+
+            var dense = new float[_alphaRect.height, _alphaRect.width, _alphaLayers];
+            Buffer.BlockCopy(_alphas, 0, dense, 0, _alphas.Length * sizeof(float));
+            terrainData.SetAlphamaps(_alphaRect.x, _alphaRect.y, dense);
 
             return true;
         }
 
         private bool RestoreDetails(TerrainData terrainData)
         {
-            if (_details == null || _details.Length == 0) return true;
+            if (_detailCellIndices == null && (_details == null || _details.Length == 0)) return true;
             if (terrainData.detailResolution != _detailResolution) return false;
             if (terrainData.detailPrototypes.Length != _detailLayers) return false;
 
             var cellCount = _detailRect.width * _detailRect.height;
+
+            if (_detailCellIndices != null)
+            {
+                if (_detailCellIndices.Length == 0 || _detailCellValues == null) return true;
+
+                for (var layer = 0; layer < _detailLayers; layer++)
+                {
+                    var map = terrainData.GetDetailLayer(_detailRect.x, _detailRect.y, _detailRect.width, _detailRect.height, layer);
+
+                    for (var i = 0; i < _detailCellIndices.Length; i++)
+                    {
+                        var index = _detailCellIndices[i];
+                        map[index / _detailRect.width, index % _detailRect.width] = _detailCellValues[i * _detailLayers + layer];
+                    }
+
+                    terrainData.SetDetailLayer(_detailRect.x, _detailRect.y, layer, map);
+                }
+
+                return true;
+            }
 
             for (var layer = 0; layer < _detailLayers; layer++)
             {
@@ -231,12 +417,5 @@ namespace NextnityStudio.SplineRoad
         #endregion
 
         private static bool IsValid(RectInt rect) => rect.width > 0 && rect.height > 0;
-
-        private static float[] Flatten(Array source)
-        {
-            var flat = new float[source.Length];
-            Buffer.BlockCopy(source, 0, flat, 0, flat.Length * sizeof(float));
-            return flat;
-        }
     }
 }
