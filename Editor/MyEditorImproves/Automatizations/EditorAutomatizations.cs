@@ -201,12 +201,12 @@ namespace Automatizations
             // Toate instantele de Editor incarcate (include si editorii nested,
             // ex. AnimationClipEditor dintr-un ModelImporter, care NU apar in
             // ActiveEditorTracker.sharedTracker.activeEditors).
-            var seen = new HashSet<int>();
+            var seen = new HashSet<UnityEditor.Editor>();
 
             UnityEngine.Object[] all = Resources.FindObjectsOfTypeAll(typeof(UnityEditor.Editor));
             foreach (UnityEngine.Object o in all)
             {
-                if (o is UnityEditor.Editor e && seen.Add(e.GetInstanceID()))
+                if (o is UnityEditor.Editor e && seen.Add(e))
                     yield return e;
             }
 
@@ -215,7 +215,7 @@ namespace Automatizations
             {
                 foreach (UnityEditor.Editor e in tracker.activeEditors)
                 {
-                    if (e != null && seen.Add(e.GetInstanceID()))
+                    if (e != null && seen.Add(e))
                         yield return e;
                 }
             }
