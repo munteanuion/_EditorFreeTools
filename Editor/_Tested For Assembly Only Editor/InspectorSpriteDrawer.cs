@@ -22,15 +22,20 @@ namespace InspectorSpriteDrawer.Scripts
                 if (sprite != null)
                 {
                     Texture2D tex = sprite.texture;
-                    Rect spriteRect = sprite.textureRect;
-                    Rect uv = new Rect(
-                        spriteRect.x / tex.width,
-                        spriteRect.y / tex.height,
-                        spriteRect.width / tex.width,
-                        spriteRect.height / tex.height
-                    );
-                    Rect previewRect = new Rect(position.x, position.y + EditorGUIUtility.singleLineHeight + 2, SIZE_IMAGE, SIZE_IMAGE);
-                    GUI.DrawTextureWithTexCoords(previewRect, tex, uv, true);
+                    // Atlas-packed sprites can report a null texture in Play Mode
+                    // (and in any context where the atlas page is not resident).
+                    if (tex != null)
+                    {
+                        Rect spriteRect = sprite.textureRect;
+                        Rect uv = new Rect(
+                            spriteRect.x / tex.width,
+                            spriteRect.y / tex.height,
+                            spriteRect.width / tex.width,
+                            spriteRect.height / tex.height
+                        );
+                        Rect previewRect = new Rect(position.x, position.y + EditorGUIUtility.singleLineHeight + 2, SIZE_IMAGE, SIZE_IMAGE);
+                        GUI.DrawTextureWithTexCoords(previewRect, tex, uv, true);
+                    }
                 }
             }
 
@@ -40,7 +45,8 @@ namespace InspectorSpriteDrawer.Scripts
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
             float height = EditorGUIUtility.singleLineHeight;
-            if (property.objectReferenceValue != null)
+            Sprite sprite = property.objectReferenceValue as Sprite;
+            if (sprite != null && sprite.texture != null)
             {
                 height += 2 + SIZE_IMAGE;
             }
